@@ -36,3 +36,14 @@ npx -y firecrawl-cli@latest init --all --browser
 ```bash 
 npx skills@latest add clerk/skills 
 ```
+
+# For backend use Neon 
+
+## Setup neon 
+```bash 
+npx neon@latest init 
+```
+## Install skills
+```bash
+npx neon@latest skills -s neon -s neon-postgres -y
+```

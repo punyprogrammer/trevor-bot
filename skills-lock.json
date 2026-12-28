@@ -161,6 +161,20 @@
       "source": "shadcn-ui/ui",
       "sourceType": "github"
     },
+    "neon": {
+      "commit": "7fe7e4b6a1f8782c4c7f479f26c61bba45707fbb",
+      "computedHash": "aa3065bea776168b4f8cd7fcdc02c1639cd217f82b132a2694aed3f409734c47",
+      "skillPath": "skills/neon/SKILL.md",
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github"
+    },
+    "neon-postgres": {
+      "commit": "7fe7e4b6a1f8782c4c7f479f26c61bba45707fbb",
+      "computedHash": "8f236db352bee31749d9e354f6c263ab98f9cccace66cd974714b5b4778397d9",
+      "skillPath": "skills/neon-postgres/SKILL.md",
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github"
+    },
     "shadcn": {
       "commit": "42c55c5e1be513ae0229df1a328816b6bd116e62",
       "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
