@@ -9,3 +9,30 @@ npx shadcn@latest init
 ```bash
 npx skills@latest add shadcn/ui --agent cursor
 ```
+
+# install Railway CLI
+
+```bash
+curl -fsSL agents.railway.com | sh
+```
+
+# Login railway
+
+```bash
+railway login
+```
+
+# Setup railway agent
+
+```bash
+railway setup agent 
+```
+# Enable the firecrawl CLI 
+```bash 
+npx -y firecrawl-cli@latest init --all --browser
+```
+
+# Install clerk skills 
+```bash 
+npx skills@latest add clerk/skills 
+```
