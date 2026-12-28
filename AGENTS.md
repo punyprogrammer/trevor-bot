@@ -12,6 +12,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
  - Never create branches ,worktrees ,commits automatically .Only do so when the user explicitely asks for that specific aciton in the current request 
  - Leave changes uncommited in the working tree on the current branch and let the user decide when and how to commit 
 
+## Database
+
+- Apply schema changes only with `npm run db:push` (`drizzle-kit push`).
+- Never use migrations: do not run `drizzle-kit generate` or `drizzle-kit migrate`, and do not create migration files or a `drizzle/` folder.
+
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders
