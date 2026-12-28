@@ -1,21 +1,47 @@
-import { AuthControls } from "@/components/auth-controls"
-import { Button } from "@/components/ui/button"
+import { auth } from "@clerk/nextjs/server"
+import { PlusIcon } from "lucide-react"
+import { nanoid } from "nanoid"
 
-export default function Page() {
+import { AuthControls } from "@/components/auth-controls"
+import { ChatAvatar } from "@/components/chat-avatar"
+import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+
+export default async function Page() {
+  await auth.protect()
+
   return (
-    <div className="flex min-h-svh flex-col-reverse justify-end gap-6 p-6 sm:flex-row sm:justify-between">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
-      </div>
-      <AuthControls />
+    <div className="relative flex min-h-svh flex-col">
+      <header className="absolute top-6 right-6">
+        <AuthControls />
+      </header>
+      <main className="flex flex-1 flex-col">
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia>
+              <ChatAvatar seed={nanoid()} animated />
+            </EmptyMedia>
+            <EmptyTitle>Meet your first bot</EmptyTitle>
+            <EmptyDescription>
+              Every bot gets its own personality, memory, and face. Spin one up
+              and start the conversation.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="secondary">
+              <PlusIcon data-icon="inline-start" />
+              Create a new bot
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </main>
     </div>
   )
 }
