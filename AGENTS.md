@@ -18,6 +18,19 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Apply schema changes only with `npm run db:push` (`drizzle-kit push`).
 - Never use migrations: do not run `drizzle-kit generate` or `drizzle-kit migrate`, and do not create migration files or a `drizzle/` folder.
 
+## Forms
+
+- Derive validation from the database schema with `drizzle-zod` (`createInsertSchema`) in `db/schema.ts`. Refine fields there instead of redefining them by hand.
+- Expose a narrowed schema for user input with `.pick()`. Never accept server-owned fields such as `id`, `userId`, `sandboxId`, or `createdAt` from the client.
+- Share that one schema between the client form and the Server Action, and validate again on the server with `safeParse`.
+- Put Server Actions in `actions/<resource>.ts` with `"use server"`. Start each one with `await auth.protect()` and take `userId` from the Clerk session. Keep database access in `db/queries.ts`.
+- Build forms in a Client Component with `react-hook-form`, `zodResolver`, and `Controller`.
+- Compose fields with the `Field` components from `@/components/ui/field`: `FieldGroup`, `Field`, `FieldLabel`, and `FieldError`. Set `data-invalid` on `Field` and `aria-invalid` on the control.
+- Use `ToggleGroup` for a small set of preset choices.
+- For forms inside a `Dialog`, keep `DialogFooter` a direct child of `DialogContent` and link the submit button with the `form` attribute.
+- While submitting, disable the submit button and show a `Spinner`. Report success and failure with `toast.add()`, and reset the form after a successful submit.
+- Use `components/bot-dialog.tsx` and `actions/bot.ts` as the reference implementation.
+
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders
