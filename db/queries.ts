@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import { db } from "./index"
 import { bots, chatMembers, chats, type NewBot } from "./schema"
@@ -82,4 +82,18 @@ export function createBotWithChat(values: NewBot) {
 
     return { bot, chat }
   })
+}
+
+// The chat agent runs outside a request, so it has no Clerk session.
+// Access is checked before a session token is issued for this chat ID.
+export async function getChatBot(chatId: string) {
+  const [row] = await db
+    .select({ bot: bots })
+    .from(chatMembers)
+    .innerJoin(chats, eq(chats.id, chatMembers.chatId))
+    .innerJoin(bots, eq(bots.id, chatMembers.botId))
+    .where(and(eq(chats.id, chatId), eq(bots.userId, chats.userId)))
+    .orderBy(asc(chatMembers.joinedAt))
+    .limit(1)
+  return row?.bot
 }

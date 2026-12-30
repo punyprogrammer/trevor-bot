@@ -1,8 +1,18 @@
 "use client"
 
 import { useChat } from "@ai-sdk/react"
+import {
+  useLoadTranscript,
+  useTriggerChatTransport,
+} from "@trigger.dev/sdk/chat/react"
+import type { UIMessage } from "ai"
 import { useState } from "react"
 
+import {
+  loadTranscript,
+  mintChatAccessToken,
+  startChatSession,
+} from "@/actions/chat"
 import {
   Conversation,
   ConversationContent,
@@ -37,6 +47,7 @@ import {
 } from "@/components/ai-elements/prompt-input"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { ChatAvatar } from "@/components/chat-avatar"
+import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import {
   defaultModel,
@@ -44,6 +55,7 @@ import {
   models,
   type ChatModel,
 } from "@/lib/models"
+import type { chatAgent } from "@/trigger/chat"
 
 type ChatProps = {
   chatId: string
@@ -51,11 +63,61 @@ type ChatProps = {
   avatar: string
 }
 
-export function Chat({ chatId, name, avatar }: ChatProps) {
+export function Chat(props: ChatProps) {
+  const transport = useTriggerChatTransport<typeof chatAgent>({
+    task: "chat",
+    accessToken: ({ chatId }) => mintChatAccessToken(chatId),
+    startSession: ({ chatId, clientData }) =>
+      startChatSession({ chatId, clientData }),
+  })
+  const { messages, isLoading, error } = useLoadTranscript(
+    props.chatId,
+    async ({ chatId }) => {
+      const transcript = await loadTranscript({ chatId })
+      if (transcript.publicAccessToken) {
+        transport.setSession(chatId, {
+          publicAccessToken: transcript.publicAccessToken,
+        })
+      }
+      return transcript
+    },
+    { transport }
+  )
+
+  if (isLoading || error) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+        {error ? "Couldn't load this chat." : <Spinner />}
+      </div>
+    )
+  }
+
+  return (
+    <ChatConversation
+      {...props}
+      initialMessages={messages}
+      transport={transport}
+    />
+  )
+}
+
+function ChatConversation({
+  chatId,
+  name,
+  avatar,
+  initialMessages,
+  transport,
+}: ChatProps & {
+  initialMessages: UIMessage[]
+  transport: ReturnType<typeof useTriggerChatTransport<typeof chatAgent>>
+}) {
   const [model, setModel] = useState<ChatModel>(defaultModel)
   const [selectorOpen, setSelectorOpen] = useState(false)
   const { messages, sendMessage, status, stop } = useChat({
     id: chatId,
+    messages: initialMessages,
+    transport,
+    resume: initialMessages.length > 0,
     onError: (error) =>
       toast.add({
         type: "error",
@@ -108,7 +170,7 @@ export function Chat({ chatId, name, avatar }: ChatProps) {
         <PromptInput
           onSubmit={({ text }) => {
             if (!text.trim()) return
-            sendMessage({ text }, { body: { model: model.id } })
+            sendMessage({ text }, { metadata: { model: model.id } })
           }}
         >
           <PromptInputBody>
@@ -164,7 +226,13 @@ export function Chat({ chatId, name, avatar }: ChatProps) {
                 </ModelSelectorContent>
               </ModelSelector>
             </PromptInputTools>
-            <PromptInputSubmit status={status} onStop={stop} />
+            <PromptInputSubmit
+              status={status}
+              onStop={() => {
+                stop()
+                transport.stopGeneration(chatId)
+              }}
+            />
           </PromptInputFooter>
         </PromptInput>
       </div>
