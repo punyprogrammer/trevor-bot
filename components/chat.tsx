@@ -5,7 +5,25 @@ import {
   useLoadTranscript,
   useTriggerChatTransport,
 } from "@trigger.dev/sdk/chat/react"
-import type { UIMessage } from "ai"
+import { isToolUIPart } from "ai/ui"
+import {
+  AppWindowIcon,
+  ClockIcon,
+  EyeIcon,
+  FilePenIcon,
+  FileTextIcon,
+  FolderOpenIcon,
+  KeyboardIcon,
+  MonitorIcon,
+  MouseIcon,
+  MousePointer2Icon,
+  MousePointerClickIcon,
+  MoveIcon,
+  TerminalIcon,
+  TypeIcon,
+  WrenchIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import {
@@ -19,6 +37,7 @@ import {
   ConversationEmptyState,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation"
+import { Image } from "@/components/ai-elements/image"
 import {
   Message,
   MessageContent,
@@ -47,15 +66,37 @@ import {
 } from "@/components/ai-elements/prompt-input"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { ChatAvatar } from "@/components/chat-avatar"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+} from "@/components/ui/code-block"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 import {
   defaultModel,
   modelProviders,
   models,
   type ChatModel,
 } from "@/lib/models"
-import type { chatAgent } from "@/trigger/chat"
+import type { chatAgent, ChatMessage } from "@/trigger/chat"
 
 type ChatProps = {
   chatId: string
@@ -95,7 +136,7 @@ export function Chat(props: ChatProps) {
   return (
     <ChatConversation
       {...props}
-      initialMessages={messages}
+      initialMessages={messages as ChatMessage[]}
       transport={transport}
     />
   )
@@ -108,12 +149,12 @@ function ChatConversation({
   initialMessages,
   transport,
 }: ChatProps & {
-  initialMessages: UIMessage[]
+  initialMessages: ChatMessage[]
   transport: ReturnType<typeof useTriggerChatTransport<typeof chatAgent>>
 }) {
   const [model, setModel] = useState<ChatModel>(defaultModel)
   const [selectorOpen, setSelectorOpen] = useState(false)
-  const { messages, sendMessage, status, stop } = useChat({
+  const { messages, sendMessage, status, stop } = useChat<ChatMessage>({
     id: chatId,
     messages: initialMessages,
     transport,
@@ -128,12 +169,15 @@ function ChatConversation({
 
   const busy = status === "submitted" || status === "streaming"
   const last = messages.at(-1)
+  const latest =
+    last?.role === "assistant"
+      ? last.parts.findLast(
+          (part) => isToolUIPart(part) || (part.type === "text" && part.text)
+        )
+      : undefined
+  // Show "Thinking..." before the reply starts and between tool calls.
   const waiting =
-    busy &&
-    !(
-      last?.role === "assistant" &&
-      last.parts.some((part) => part.type === "text" && part.text)
-    )
+    busy && (!latest || (isToolUIPart(latest) && !isPending(latest)))
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
@@ -148,15 +192,41 @@ function ChatConversation({
             />
           )}
           {messages.map((message) => {
-            const text = message.parts
-              .map((part) => (part.type === "text" ? part.text : ""))
-              .join("")
-            if (!text) return null
+            const blocks = groupParts(message.parts)
+            if (blocks.length === 0) return null
 
             return (
               <Message key={message.id} from={message.role}>
-                <MessageContent>
-                  <MessageResponse>{text}</MessageResponse>
+                <MessageContent
+                  className={
+                    blocks.some((block) => block.kind !== "text")
+                      ? "w-full gap-4"
+                      : undefined
+                  }
+                >
+                  {blocks.map((block) => {
+                    if (block.kind === "text") {
+                      return (
+                        <MessageResponse key={block.key}>
+                          {block.text}
+                        </MessageResponse>
+                      )
+                    }
+                    if (block.kind === "screen") {
+                      return <Screenshot key={block.key} image={block.image} />
+                    }
+                    return (
+                      <Trace key={block.key}>
+                        {block.parts.map((part) => (
+                          <ToolRow
+                            key={part.toolCallId}
+                            part={part}
+                            streaming={busy && message === last}
+                          />
+                        ))}
+                      </Trace>
+                    )
+                  })}
                 </MessageContent>
               </Message>
             )
@@ -237,5 +307,276 @@ function ChatConversation({
         </PromptInput>
       </div>
     </div>
+  )
+}
+
+type MessagePart = ChatMessage["parts"][number]
+type ToolPart = Extract<MessagePart, { toolCallId: string }>
+
+type Block =
+  | { kind: "text"; key: string; text: string }
+  | { kind: "tools"; key: string; parts: ToolPart[] }
+  | { kind: "screen"; key: string; image: string }
+
+// Keeps parts in order and collects consecutive tool calls into one group.
+function groupParts(parts: MessagePart[]) {
+  const blocks: Block[] = []
+  parts.forEach((part, index) => {
+    const previous = blocks.at(-1)
+    if (part.type === "text" && part.text) {
+      if (previous?.kind === "text") previous.text += part.text
+      else blocks.push({ kind: "text", key: `text-${index}`, text: part.text })
+    } else if (part.type === "tool-showScreen" && part.output) {
+      blocks.push({
+        kind: "screen",
+        key: part.toolCallId,
+        image: part.output.image,
+      })
+    } else if (isToolUIPart(part)) {
+      if (previous?.kind === "tools") previous.parts.push(part)
+      else blocks.push({ kind: "tools", key: part.toolCallId, parts: [part] })
+    }
+  })
+  return blocks
+}
+
+function isPending(part: ToolPart) {
+  return part.state === "input-streaming" || part.state === "input-available"
+}
+
+type ToolSummary = {
+  icon: LucideIcon
+  // Present, past, and base forms of the action.
+  verbs: [string, string, string]
+  target?: string
+  detail?: string
+  output?: string
+}
+
+const appNames = {
+  browser: "the browser",
+  terminal: "a terminal",
+  files: "the file manager",
+}
+
+function at(x?: number, y?: number) {
+  return x === undefined || y === undefined ? undefined : `${x}, ${y}`
+}
+
+function describeTool(part: ToolPart): ToolSummary {
+  switch (part.type) {
+    case "tool-bash": {
+      const command = part.input?.command
+      const result = part.output
+      return {
+        icon: TerminalIcon,
+        verbs: ["Running", "Ran", "run"],
+        target: command?.split("\n")[0],
+        detail: result?.timedOut
+          ? "Timed out"
+          : result && result.exitCode !== 0
+            ? `Exit ${result.exitCode ?? "?"}`
+            : undefined,
+        output: result && `$ ${command}\n${result.output || "(no output)"}`,
+      }
+    }
+    case "tool-readFile":
+      return {
+        icon: FileTextIcon,
+        verbs: ["Reading", "Read", "read"],
+        target: part.input?.path,
+        output: part.output && (part.output.content || "(empty file)"),
+      }
+    case "tool-writeFile":
+      return {
+        icon: FilePenIcon,
+        verbs: ["Writing", "Wrote", "write"],
+        target: part.input?.path,
+        output: part.output && (part.input.content || "(empty file)"),
+      }
+    case "tool-listFiles": {
+      const result = part.output
+      const lines = result?.entries.map((entry) =>
+        entry.type === "directory" ? `${entry.name}/` : entry.name
+      )
+      if (result && lines && result.total > lines.length) {
+        lines.push(`... and ${result.total - lines.length} more`)
+      }
+      return {
+        icon: FolderOpenIcon,
+        verbs: ["Listing", "Listed", "list"],
+        target: result?.path ?? part.input?.path ?? "files",
+        detail: result && `${result.total} items`,
+        output: lines && (lines.join("\n") || "(empty directory)"),
+      }
+    }
+    case "tool-mouseClick": {
+      const input = part.input
+      return {
+        icon: MousePointerClickIcon,
+        verbs:
+          input?.clicks === 2
+            ? ["Double-clicking", "Double-clicked", "double-click"]
+            : input?.button === "right"
+              ? ["Right-clicking", "Right-clicked", "right-click"]
+              : ["Clicking", "Clicked", "click"],
+        detail: at(input?.x, input?.y),
+      }
+    }
+    case "tool-mouseMove":
+      return {
+        icon: MousePointer2Icon,
+        verbs: ["Moving the mouse", "Moved the mouse", "move the mouse"],
+        detail: at(part.input?.x, part.input?.y),
+      }
+    case "tool-mouseDrag": {
+      const input = part.input
+      const from = at(input?.startX, input?.startY)
+      const to = at(input?.endX, input?.endY)
+      return {
+        icon: MoveIcon,
+        verbs: ["Dragging", "Dragged", "drag"],
+        detail: from && to ? `${from} → ${to}` : undefined,
+      }
+    }
+    case "tool-mouseScroll":
+      return {
+        icon: MouseIcon,
+        verbs: ["Scrolling", "Scrolled", "scroll"],
+        target: part.input?.direction,
+      }
+    case "tool-keyboardType":
+      return {
+        icon: TypeIcon,
+        verbs: ["Typing", "Typed", "type"],
+        target: part.input?.text && `"${part.input.text}"`,
+        output:
+          part.output && part.input.text.length > 80
+            ? part.input.text
+            : undefined,
+      }
+    case "tool-keyboardPress":
+      return {
+        icon: KeyboardIcon,
+        verbs: ["Pressing", "Pressed", "press"],
+        target: part.input?.keys,
+      }
+    case "tool-openApp": {
+      const input = part.input
+      return {
+        icon: AppWindowIcon,
+        verbs: ["Opening", "Opened", "open"],
+        target: input?.target || (input?.app && appNames[input.app]),
+      }
+    }
+    case "tool-wait":
+      return {
+        icon: ClockIcon,
+        verbs: ["Waiting", "Waited", "wait"],
+        detail:
+          part.input?.seconds === undefined
+            ? undefined
+            : `${part.input.seconds}s`,
+      }
+    case "tool-viewScreen":
+      return {
+        icon: EyeIcon,
+        verbs: [
+          "Looking at the screen",
+          "Looked at the screen",
+          "view the screen",
+        ],
+      }
+    case "tool-showScreen":
+      return {
+        icon: MonitorIcon,
+        verbs: [
+          "Capturing the screen",
+          "Captured the screen",
+          "capture the screen",
+        ],
+      }
+    default:
+      return {
+        icon: WrenchIcon,
+        verbs: ["Using a tool", "Used a tool", "use a tool"],
+      }
+  }
+}
+
+function ToolRow({ part, streaming }: { part: ToolPart; streaming: boolean }) {
+  const { icon: Icon, verbs, target, detail, output } = describeTool(part)
+  const [doing, done, base] = verbs
+  const running = streaming && isPending(part)
+  const failed = part.state === "output-error"
+  const stopped = !running && isPending(part)
+
+  const action = running
+    ? doing
+    : failed
+      ? `Failed to ${base}`
+      : stopped
+        ? `Stopped ${doing.toLowerCase()}`
+        : done
+  const content = failed ? part.errorText.replace(/^Error: /, "") : output
+
+  const line = (
+    <TraceLine status={running ? "running" : failed ? "error" : undefined}>
+      <TraceIcon>
+        <Icon />
+      </TraceIcon>
+      <TraceTitle>{target ? `${action} ${target}` : action}</TraceTitle>
+      {detail && <TraceDescription>{detail}</TraceDescription>}
+    </TraceLine>
+  )
+
+  if (!content) return line
+
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
+          <CodeBlockActions>
+            <CodeBlockCopyButton value={content} />
+          </CodeBlockActions>
+          <CodeBlockContent wrap className="max-h-64">
+            {content}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+function Screenshot({ image }: { image: string }) {
+  const props = {
+    base64: image,
+    mediaType: "image/jpeg",
+    // Required by the component's type but unused when rendering.
+    uint8Array: new Uint8Array(),
+  }
+
+  return (
+    <Dialog>
+      <DialogTrigger
+        aria-label="Enlarge screenshot"
+        className="w-full cursor-zoom-in overflow-hidden rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <Image
+          {...props}
+          alt="Screenshot of the sandbox screen"
+          className="w-full"
+        />
+      </DialogTrigger>
+      <DialogContent className="w-fit sm:max-w-[min(72rem,calc(100%-2rem))]">
+        <DialogTitle className="sr-only">Screenshot</DialogTitle>
+        <Image
+          {...props}
+          alt="Screenshot of the sandbox screen"
+          className="max-h-[calc(100dvh-4rem)]"
+        />
+      </DialogContent>
+    </Dialog>
   )
 }
