@@ -66,9 +66,19 @@ function defaultValues(): CreateBotInput {
   return { name: "", job: "", instructions: "", avatar: nanoid() }
 }
 
-export function BotDialog({ trigger }: { trigger: ReactElement }) {
+export function BotDialog({
+  trigger,
+  open: openProp,
+  onOpenChange,
+}: {
+  trigger?: ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   const formId = useId()
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = openProp ?? internalOpen
+  const setOpen = onOpenChange ?? setInternalOpen
   const form = useForm<CreateBotInput>({
     resolver: zodResolver(createBotSchema),
     defaultValues: defaultValues(),
@@ -110,7 +120,7 @@ export function BotDialog({ trigger }: { trigger: ReactElement }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={trigger} />
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>

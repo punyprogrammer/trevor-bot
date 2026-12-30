@@ -14,6 +14,15 @@ function ThemeProvider({
       enableSystem
       disableTransitionOnChange
       {...props}
+      scriptProps={{
+        ...props.scriptProps,
+        // The blocking theme script only needs to run from the server HTML.
+        // React 19 warns if that script tag is rendered again on the client.
+        type:
+          typeof window === "undefined"
+            ? props.scriptProps?.type
+            : "text/plain",
+      }}
     >
       <ThemeHotkey />
       {children}
@@ -47,7 +56,7 @@ function ThemeHotkey() {
         return
       }
 
-      if (event.key.toLowerCase() !== "d") {
+      if (event.key?.toLowerCase() !== "d") {
         return
       }
 

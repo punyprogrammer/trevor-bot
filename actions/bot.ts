@@ -3,7 +3,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { revalidatePath } from "next/cache"
 
-import { createBot as insertBot } from "@/db/queries"
+import { createBotWithChat } from "@/db/queries"
 import { createBotSchema, type CreateBotInput } from "@/db/schema"
 
 export async function createBot(input: CreateBotInput) {
@@ -15,7 +15,7 @@ export async function createBot(input: CreateBotInput) {
   }
 
   const { instructions, ...values } = parsed.data
-  const bot = await insertBot({
+  const { bot, chat } = await createBotWithChat({
     ...values,
     instructions: instructions || null,
     userId,
@@ -23,5 +23,5 @@ export async function createBot(input: CreateBotInput) {
 
   revalidatePath("/")
 
-  return { bot }
+  return { bot, chat }
 }

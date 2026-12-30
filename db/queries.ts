@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm"
 
 import { db } from "./index"
-import { bots, type NewBot } from "./schema"
+import { bots, chatMembers, chats, type NewBot } from "./schema"
 
 export function getBots(userId: string, limit = 50) {
   return db
@@ -20,7 +20,15 @@ export async function getBot(userId: string, botId: string) {
   return bot
 }
 
-export async function createBot(values: NewBot) {
-  const [bot] = await db.insert(bots).values(values).returning()
-  return bot
+export function createBotWithChat(values: NewBot) {
+  return db.transaction(async (tx) => {
+    const [bot] = await tx.insert(bots).values(values).returning()
+    const [chat] = await tx
+      .insert(chats)
+      .values({ userId: bot.userId, kind: "direct" })
+      .returning()
+    await tx.insert(chatMembers).values({ chatId: chat.id, botId: bot.id })
+
+    return { bot, chat }
+  })
 }
