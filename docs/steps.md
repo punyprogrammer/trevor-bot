@@ -106,3 +106,15 @@ npx trigger.dev@latest init
 ```bash
 npx trigger.dev@latest dev --profile default
 ```
+
+# Add Sandboxes
+
+```bash
+npm install @daytona/sdk
+```
+
+## Install daytona skills
+
+```bash
+npx skills add https://github.com/daytona/skills --skill daytona
+```

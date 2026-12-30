@@ -6,9 +6,11 @@ import { revalidatePath } from "next/cache"
 import {
   createBotWithChat,
   deleteBot as deleteBotRecord,
+  getBot,
   updateBot as updateBotRecord,
 } from "@/db/queries"
 import { createBotSchema, type CreateBotInput } from "@/db/schema"
+import { createSandbox, deleteSandbox } from "@/lib/sandbox"
 
 export async function createBot(input: CreateBotInput) {
   const { userId } = await auth.protect()
@@ -19,10 +21,15 @@ export async function createBot(input: CreateBotInput) {
   }
 
   const { instructions, ...values } = parsed.data
+  const sandboxId = await createSandbox()
   const { bot, chat } = await createBotWithChat({
     ...values,
     instructions: instructions || null,
     userId,
+    sandboxId,
+  }).catch(async (error) => {
+    await deleteSandbox(sandboxId).catch(console.error)
+    throw error
   })
 
   revalidatePath("/")
@@ -62,6 +69,12 @@ export async function deleteBot(botId: string) {
 
   if (typeof botId !== "string" || botId.length === 0) {
     return { error: "Bot not found." }
+  }
+
+  // Delete the sandbox first so a failure keeps the bot and can be retried.
+  const existing = await getBot(userId, botId)
+  if (existing?.sandboxId) {
+    await deleteSandbox(existing.sandboxId)
   }
 
   const bot = await deleteBotRecord(userId, botId)
