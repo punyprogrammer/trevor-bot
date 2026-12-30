@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises"
+
 import { Daytona } from "@daytona/sdk"
 import { NotFoundError } from "@daytona/sdk/v2"
 
@@ -45,6 +47,68 @@ export async function connectSandbox(sandboxId: string) {
   // Restarts the lifetime countdown and updates older sandboxes' policy.
   await sandbox.updateLifecyclePolicy(lifecyclePolicy)
   return sandbox
+}
+
+// The SDK doesn't expose the toolbox host or VNC signing, so those use REST.
+// DAYTONA_API_URL belongs to v0; v2 reads DAYTONA_V2_API_URL.
+async function daytonaApi<T>(path: string, body?: object): Promise<T> {
+  const base =
+    process.env.DAYTONA_V2_API_URL?.trim().replace(/\/+$/, "") ||
+    "https://api.daytona.com"
+  const response = await fetch(`${base}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `Bearer ${process.env.DAYTONA_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: body && JSON.stringify(body),
+    cache: "no-store",
+  })
+  if (!response.ok) {
+    throw new Error(`Daytona API request failed (${response.status}).`)
+  }
+  return response.json()
+}
+
+// Starts the sandbox desktop if needed and returns a signed WebSocket URL
+// that a browser VNC client can open. The signature only grants desktop
+// access to this sandbox and expires after 30 seconds; an open connection
+// outlives it.
+export async function createDesktopUrl(sandboxId: string) {
+  const sandbox = await connectSandbox(sandboxId)
+  const computer = sandbox.computerUse
+  const path = `/sandboxes/${encodeURIComponent(sandbox.id)}`
+
+  const [{ toolbox_proxy_url }] = await Promise.all([
+    daytonaApi<{ toolbox_proxy_url?: string | null }>(path),
+    sandbox.resetIdleTimer(),
+    (async () => {
+      let { desktop } = await computer.status()
+      if (desktop === "failed") await computer.restart()
+      else if (desktop === "not_started") await computer.start()
+      else if (desktop === "ready") return
+
+      for (let i = 0; i < 30; i++) {
+        desktop = (await computer.status()).desktop
+        if (desktop !== "starting") break
+        await sleep(1000)
+      }
+      if (desktop !== "ready") throw new Error("The desktop couldn't start.")
+    })(),
+  ])
+  if (!toolbox_proxy_url) throw new Error("The sandbox has no toolbox URL.")
+
+  const { signature, expires } = await daytonaApi<{
+    signature: string
+    expires: number
+  }>(`${path}/access/sign`, { operation: "desktop" })
+
+  const url = new URL(
+    `wss://${new URL(toolbox_proxy_url).host}/vnc/${encodeURIComponent(sandbox.id)}`
+  )
+  url.searchParams.set("signature", signature)
+  url.searchParams.set("expires", String(expires))
+  return url.toString()
 }
 
 export async function deleteSandbox(sandboxId: string) {

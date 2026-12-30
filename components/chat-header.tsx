@@ -1,7 +1,6 @@
-import { MonitorIcon } from "lucide-react"
-
 import { BotDialog } from "@/components/bot-dialog"
 import { ChatAvatar } from "@/components/chat-avatar"
+import { DesktopPanelToggle } from "@/components/desktop-panel"
 import { Button } from "@/components/ui/button"
 
 type ChatHeaderProps = {
@@ -35,9 +34,7 @@ export function ChatHeader({ name, bot }: ChatHeaderProps) {
           }
         />
       </div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Desktop">
-        <MonitorIcon />
-      </Button>
+      <DesktopPanelToggle />
     </header>
   )
 }

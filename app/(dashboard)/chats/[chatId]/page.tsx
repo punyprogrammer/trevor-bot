@@ -4,6 +4,16 @@ import { notFound } from "next/navigation"
 import { getChat } from "@/chats/queries"
 import { Chat } from "@/components/chat"
 import { ChatHeader } from "@/components/chat-header"
+import {
+  DesktopPanelContent,
+  DesktopPanelProvider,
+} from "@/components/desktop-panel"
+import { DesktopViewer } from "@/components/desktop-viewer"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
 
 export default async function Page({
   params,
@@ -21,14 +31,23 @@ export default async function Page({
   }
 
   return (
-    <div className="flex h-svh flex-col">
-      <ChatHeader name={chat.name ?? bot.name} bot={bot} />
-      <Chat
-        key={chat.id}
-        chatId={chat.id}
-        name={bot.name}
-        avatar={bot.avatar}
-      />
-    </div>
+    <DesktopPanelProvider key={chat.id}>
+      <div className="h-svh">
+        <ResizablePanelGroup orientation="horizontal">
+          <ResizablePanel id="chat" minSize="30%">
+            <div className="flex h-full flex-col">
+              <ChatHeader name={chat.name ?? bot.name} bot={bot} />
+              <Chat chatId={chat.id} name={bot.name} avatar={bot.avatar} />
+            </div>
+          </ResizablePanel>
+          <DesktopPanelContent>
+            <ResizableHandle withHandle />
+            <ResizablePanel id="desktop" defaultSize="50%" minSize="20%">
+              <DesktopViewer botId={bot.id} />
+            </ResizablePanel>
+          </DesktopPanelContent>
+        </ResizablePanelGroup>
+      </div>
+    </DesktopPanelProvider>
   )
 }
