@@ -3,11 +3,23 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ShuffleIcon } from "lucide-react"
 import { nanoid } from "nanoid"
-import { useId, useState, type ReactElement } from "react"
+import { useRouter } from "next/navigation"
+import { useEffect, useId, useState, type ReactElement } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 
-import { createBot } from "@/actions/bot"
+import { createBot, deleteBot, updateBot } from "@/actions/bot"
 import { ChatAvatar } from "@/components/chat-avatar"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -62,32 +74,79 @@ const presets = [
   },
 ]
 
+type EditableBot = {
+  id: string
+  name: string
+  job: string
+  avatar: string
+  instructions: string | null
+}
+
 function defaultValues(): CreateBotInput {
   return { name: "", job: "", instructions: "", avatar: nanoid() }
 }
 
+function botValues(bot: EditableBot): CreateBotInput {
+  return {
+    name: bot.name,
+    job: bot.job,
+    avatar: bot.avatar,
+    instructions: bot.instructions ?? "",
+  }
+}
+
 export function BotDialog({
   trigger,
+  bot,
   open: openProp,
   onOpenChange,
 }: {
   trigger?: ReactElement
+  bot?: EditableBot
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
   const formId = useId()
+  const router = useRouter()
   const [internalOpen, setInternalOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
   const open = openProp ?? internalOpen
   const setOpen = onOpenChange ?? setInternalOpen
+  const editing = bot !== undefined
   const form = useForm<CreateBotInput>({
     resolver: zodResolver(createBotSchema),
-    defaultValues: defaultValues(),
+    defaultValues: bot ? botValues(bot) : defaultValues(),
   })
   const [avatar, job] = useWatch({
     control: form.control,
     name: ["avatar", "job"],
   })
   const { isSubmitting } = form.formState
+  const botId = bot?.id
+  const botName = bot?.name
+  const botJob = bot?.job
+  const botAvatar = bot?.avatar
+  const botInstructions = bot?.instructions
+
+  useEffect(() => {
+    if (!open) return
+    form.reset(
+      botId
+        ? {
+            name: botName ?? "",
+            job: botJob ?? "",
+            avatar: botAvatar ?? "",
+            instructions: botInstructions ?? "",
+          }
+        : defaultValues()
+    )
+  }, [open, botId, botName, botJob, botAvatar, botInstructions, form])
+
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen)
+    if (!nextOpen) setConfirmOpen(false)
+  }
 
   function applyPreset([selected]: string[]) {
     const preset = presets.find((item) => item.job === selected)
@@ -95,8 +154,52 @@ export function BotDialog({
     form.reset({ ...preset, avatar })
   }
 
+  async function onDelete() {
+    if (!bot) return
+    setIsDeleting(true)
+    try {
+      const result = await deleteBot(bot.id)
+      if (result.error !== undefined) {
+        toast.add({
+          type: "error",
+          title: "Couldn't delete bot",
+          description: result.error,
+        })
+        return
+      }
+      toast.add({ type: "success", title: `${bot.name} deleted` })
+      setConfirmOpen(false)
+      setOpen(false)
+      router.replace("/")
+    } catch {
+      toast.add({
+        type: "error",
+        title: "Couldn't delete bot",
+        description: "Something went wrong. Please try again.",
+      })
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   async function onSubmit(values: CreateBotInput) {
     try {
+      if (bot) {
+        const result = await updateBot(bot.id, values)
+        if (result.error !== undefined) {
+          toast.add({
+            type: "error",
+            title: "Couldn't update bot",
+            description: result.error,
+          })
+          return
+        }
+        toast.add({ type: "success", title: `${result.bot.name} updated` })
+        setOpen(false)
+        form.reset(botValues(result.bot))
+        return
+      }
+
       const result = await createBot(values)
       if (result.error !== undefined) {
         toast.add({
@@ -112,20 +215,22 @@ export function BotDialog({
     } catch {
       toast.add({
         type: "error",
-        title: "Couldn't create bot",
+        title: editing ? "Couldn't update bot" : "Couldn't create bot",
         description: "Something went wrong. Please try again.",
       })
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New bot</DialogTitle>
+          <DialogTitle>{editing ? "Edit bot" : "New bot"}</DialogTitle>
           <DialogDescription>
-            Give it a face, a name, and a job to do.
+            {editing
+              ? "Update its face, name, and job."
+              : "Give it a face, a name, and a job to do."}
           </DialogDescription>
         </DialogHeader>
 
@@ -232,12 +337,53 @@ export function BotDialog({
         </form>
 
         <DialogFooter>
+          {bot && (
+            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <AlertDialogTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="sm:mr-auto"
+                    disabled={isSubmitting || isDeleting}
+                  />
+                }
+              >
+                Delete
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {bot.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This permanently deletes the bot and its chat.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={isDeleting}>
+                    Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    disabled={isDeleting}
+                    onClick={onDelete}
+                  >
+                    {isDeleting && <Spinner data-icon="inline-start" />}
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
           <DialogClose render={<Button type="button" variant="outline" />}>
             Cancel
           </DialogClose>
-          <Button type="submit" form={formId} disabled={isSubmitting}>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={isSubmitting || isDeleting}
+          >
             {isSubmitting && <Spinner data-icon="inline-start" />}
-            Create bot
+            {editing ? "Save changes" : "Create bot"}
           </Button>
         </DialogFooter>
       </DialogContent>

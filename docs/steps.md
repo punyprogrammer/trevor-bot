@@ -47,3 +47,12 @@ npx neon@latest init
 ```bash
 npx neon@latest skills -s neon -s neon-postgres -y
 ```
+
+## Install ai-elements 
+```bash 
+npx ai-elements@latest 
+```
+# Install ai-elements skill 
+```bash 
+npx skills@latest add vercel/ai-elements
+```
