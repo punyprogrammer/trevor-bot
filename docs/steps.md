@@ -72,17 +72,37 @@ npx skills@latest add vercel/ai-elements
 npm install ai @ai-sdk/react zod
 ```
 
-# Install ai-sdk skill 
+# Install ai-sdk skill
 
 ```bash
 npx skill@latest add vercel/ai
 ```
 
 # install ai sdk providers
-```bash 
+
+```bash
 npm install @ai-sdk/openai
-npm install @ai-sdk/anthropic 
-npm install @ai-sdk/google 
+npm install @ai-sdk/anthropic
+npm install @ai-sdk/google
 npm install @ai-sdk/xai
 npm i @neon/ai-sdk-provider
+```
+
+# Adding durability to long running tasks
+
+![](20261230152126.png)
+
+# Create a trigger.dev project
+
+# Install trigger.dev
+
+```bash
+npx trigger.dev@latest init
+
+```
+
+# Run the trigger server
+
+```bash
+npx trigger.dev@latest dev --profile default
 ```
