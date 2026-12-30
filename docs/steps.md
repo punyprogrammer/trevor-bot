@@ -25,34 +25,64 @@ railway login
 # Setup railway agent
 
 ```bash
-railway setup agent 
+railway setup agent
 ```
-# Enable the firecrawl CLI 
-```bash 
+
+# Enable the firecrawl CLI
+
+```bash
 npx -y firecrawl-cli@latest init --all --browser
 ```
 
-# Install clerk skills 
-```bash 
-npx skills@latest add clerk/skills 
+# Install clerk skills
+
+```bash
+npx skills@latest add clerk/skills
 ```
 
-# For backend use Neon 
+# For backend use Neon
 
-## Setup neon 
-```bash 
-npx neon@latest init 
+## Setup neon
+
+```bash
+npx neon@latest init
 ```
+
 ## Install skills
+
 ```bash
 npx neon@latest skills -s neon -s neon-postgres -y
 ```
 
-## Install ai-elements 
-```bash 
-npx ai-elements@latest 
+## Install ai-elements
+
+```bash
+npx ai-elements@latest
 ```
-# Install ai-elements skill 
-```bash 
+
+# Install ai-elements skill
+
+```bash
 npx skills@latest add vercel/ai-elements
+```
+
+# Install ai-sdk and zod
+
+```bash
+npm install ai @ai-sdk/react zod
+```
+
+# Install ai-sdk skill 
+
+```bash
+npx skill@latest add vercel/ai
+```
+
+# install ai sdk providers
+```bash 
+npm install @ai-sdk/openai
+npm install @ai-sdk/anthropic 
+npm install @ai-sdk/google 
+npm install @ai-sdk/xai
+npm i @neon/ai-sdk-provider
 ```
